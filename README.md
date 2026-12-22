@@ -1,11 +1,24 @@
-<div align="center">
+# Nawaf Uno — Telegram Inline UNO Bot
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+مشروع لعبة **أونو (UNO)** فقط لبوت تيليجرام بنظام **Inline**، مع **114 صورة PNG** أصلية للبطاقات والأيقونات ومعاينة ويب تفاعلية.
 
-  <h1>Built with AI Studio</h2>
+## محتويات المشروع
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+- **`telegram-uno-addon/`** — إضافة البوت الكاملة:
+  - `unoPlugin.js` — وحدة جاهزة للدمج المباشر داخل بوت `grammY` (`nawaf-games`) بدون تشغيل بوت ثاني.
+  - `bot.js` — بوت مستقل اختياري.
+  - `unoEngine.js` — محرك قواعد الأونو والأوضاع الأربعة (`Classic`, `Sanic`, `Wild`, `Text`).
+  - `stickers.js` — تعريف الـ 114 ملصق وقراءة ملفات PNG.
+  - `setupStickers.js` — رفع جميع الملصقات إلى حزمة **`Nawaf Uno`** (المالك `8453977662`، يقرأ `BOT_TOKEN` من متغيرات البيئة أو `.env` أو `../.env`).
+  - `images/` — مجلد الصور الكامل (`classic/` 54 · `classic_lowsat/` 54 · `options/` 6).
+- **`src/`** و **`public/assets/uno/`** — معاينة الويب التفاعلية للعبة.
+- **`server.ts`** — خادم خفيف لخدمة المعاينة وتحميل `telegram-uno-addon.zip`.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## رفع حزمة الملصقات (`Nawaf Uno`)
 
-</div>
+```bash
+cd telegram-uno-addon
+npm run setup-stickers
+```
+
+> فعّل **`/setinline`** و**`/setinlinefeedback`** (100%) من `@BotFather` لبوتك. راجع `telegram-uno-addon/README.md` لخطوات الدمج في `src/bot.js`.
