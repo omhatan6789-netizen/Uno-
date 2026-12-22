@@ -12,9 +12,13 @@ import {
   startGame,
   topCard,
 } from './unoEngine.js';
+import { UNO_STICKER_PACK, getUnoStickerFilePath } from './stickers.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const STICKER_FILE = path.join(__dirname, 'stickerIds.json');
+const OWNER_ID = String(process.env.OWNER_ID || '8453977662').trim();
+const PACK_TITLE = (process.env.PACK_TITLE || 'Nawaf Uno').trim();
+const PACK_SHORT = (process.env.PACK_SHORT_NAME || 'Nawaf_Uno').trim();
 
 const gamesByChat = new Map();
 const playerActiveChat = new Map();
@@ -34,18 +38,177 @@ const VALUE_FILE = {
   wild_draw4: 'draw_four',
 };
 
-let stickerPackInfo = { link: '', ids: {} };
+let stickerPackInfo = { packName: '', link: '', ids: {} };
+let stickerLookupDoneAt = 0;
+let stickerSetupRunning = false;
+
+function buildPackName(rawShort, botUsername) {
+  const suffix = `_by_${botUsername}`;
+  let base = (rawShort || 'nawaf_uno')
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  if (base.toLowerCase().endsWith(suffix.toLowerCase())) {
+    base = base.slice(0, -suffix.length).replace(/_+$/g, '');
+  }
+  if (!base || !/^[a-z]/.test(base)) {
+    base = `uno_${base}`.replace(/_+$/g, '');
+  }
+  const maxBaseLen = Math.max(1, 64 - suffix.length);
+  return `${base.slice(0, maxBaseLen)}${suffix}`;
+}
 
 function loadStickerPack() {
   if (Object.keys(stickerPackInfo.ids).length > 0) return stickerPackInfo;
   if (fs.existsSync(STICKER_FILE)) {
     try {
-      stickerPackInfo = JSON.parse(fs.readFileSync(STICKER_FILE, 'utf8'));
+      const parsed = JSON.parse(fs.readFileSync(STICKER_FILE, 'utf8'));
+      if (parsed && parsed.ids && Object.keys(parsed.ids).length > 0) {
+        stickerPackInfo = parsed;
+      }
     } catch {
-      stickerPackInfo = { link: '', ids: {} };
+      stickerPackInfo = { packName: '', link: '', ids: {} };
     }
   }
   return stickerPackInfo;
+}
+
+function saveStickerPack(packName, set) {
+  const outMap = {};
+  UNO_STICKER_PACK.forEach((spec, idx) => {
+    if (set?.stickers?.[idx]?.file_id) {
+      outMap[spec.id] = set.stickers[idx].file_id;
+    }
+  });
+  stickerPackInfo = {
+    packName,
+    link: `https://t.me/addstickers/${packName}`,
+    ids: outMap,
+  };
+  try {
+    fs.writeFileSync(STICKER_FILE, JSON.stringify(stickerPackInfo, null, 2));
+  } catch {
+    // Read-only filesystem is fine; keep file_ids in memory
+  }
+  return stickerPackInfo;
+}
+
+async function ensureStickerPackLoaded(api, force = false) {
+  const current = loadStickerPack();
+  if (!force && Object.keys(current.ids).length >= UNO_STICKER_PACK.length) {
+    return current;
+  }
+  if (!force && Date.now() - stickerLookupDoneAt < 60_000) {
+    return current;
+  }
+  stickerLookupDoneAt = Date.now();
+  try {
+    const me = await api.getMe();
+    const packName = current.packName || buildPackName(PACK_SHORT, me.username);
+    const set = await api.getStickerSet(packName);
+    if (set?.stickers?.length >= UNO_STICKER_PACK.length) {
+      return saveStickerPack(packName, set);
+    }
+  } catch {
+    // Pack doesn't exist yet on Telegram — owner can send /setup_uno_stickers
+  }
+  return current;
+}
+
+async function callRawTelegram(token, method, formData) {
+  const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    method: 'POST',
+    body: formData,
+  });
+  const data = await res.json();
+  if (!data.ok) {
+    throw new Error(`${method} failed: ${data.description || JSON.stringify(data)}`);
+  }
+  return data.result;
+}
+
+async function runStickerPackUpload(api, ownerId, chatId) {
+  if (stickerSetupRunning) {
+    await api.sendMessage(chatId, '⏳ جاري رفع الملصقات حاليًا، انتظر قليلًا...');
+    return;
+  }
+  const token = (api.token || process.env.BOT_TOKEN || '').trim();
+  if (!token) {
+    await api.sendMessage(chatId, '⚠️ تعذر قراءة BOT_TOKEN.');
+    return;
+  }
+  stickerSetupRunning = true;
+  try {
+    const me = await api.getMe();
+    const packName = buildPackName(PACK_SHORT, me.username);
+    let existingCount = 0;
+
+    try {
+      const existing = await api.getStickerSet(packName);
+      existingCount = existing?.stickers?.length || 0;
+      if (existingCount >= UNO_STICKER_PACK.length) {
+        const saved = saveStickerPack(packName, existing);
+        await api.sendMessage(
+          chatId,
+          `✅ حزمة الملصقات جاهزة ومحمّلة بالكامل (${existingCount}/${UNO_STICKER_PACK.length})!\n🎨 ${saved.link}`
+        );
+        return;
+      }
+    } catch {
+      existingCount = 0;
+    }
+
+    await api.sendMessage(
+      chatId,
+      existingCount > 0
+        ? `⏳ استكمال رفع الملصقات للحزمة "${PACK_TITLE}" من ${existingCount + 1} إلى ${UNO_STICKER_PACK.length}...`
+        : `⏳ جاري إنشاء حزمة "${PACK_TITLE}" ورفع ${UNO_STICKER_PACK.length} ملصق (قد تستغرق دقيقة)...`
+    );
+
+    for (let i = existingCount; i < UNO_STICKER_PACK.length; i++) {
+      const spec = UNO_STICKER_PACK[i];
+      const filePath = getUnoStickerFilePath(spec);
+      if (!filePath) throw new Error(`Missing image file for ${spec.id}`);
+      const png = fs.readFileSync(filePath);
+      const blob = new Blob([png], { type: 'image/png' });
+
+      const form = new FormData();
+      form.append('user_id', String(ownerId));
+      form.append('name', packName);
+      form.append('file0', blob, `${spec.id}.png`);
+
+      if (i === 0 && existingCount === 0) {
+        form.append('title', PACK_TITLE);
+        form.append(
+          'stickers',
+          JSON.stringify([{ sticker: 'attach://file0', format: 'static', emoji_list: [spec.emoji || '🃏'] }])
+        );
+        await callRawTelegram(token, 'createNewStickerSet', form);
+      } else {
+        form.append(
+          'sticker',
+          JSON.stringify({ sticker: 'attach://file0', format: 'static', emoji_list: [spec.emoji || '🃏'] })
+        );
+        await callRawTelegram(token, 'addStickerToSet', form);
+      }
+
+      if ((i + 1) % 30 === 0) {
+        await api.sendMessage(chatId, `⏳ تم رفع ${i + 1}/${UNO_STICKER_PACK.length}...`).catch(() => {});
+      }
+    }
+
+    const finalSet = await api.getStickerSet(packName);
+    const saved = saveStickerPack(packName, finalSet);
+    await api.sendMessage(
+      chatId,
+      `✅ تم رفع وتحميل جميع الـ ${UNO_STICKER_PACK.length} ملصق بنجاح!\n🎨 ${saved.link}\nالآن ابدأ القيم بـ /new وجرّب الأوراق كملصقات حقيقية!`
+    );
+  } catch (err) {
+    await api.sendMessage(chatId, `❌ فشل رفع الملصقات: ${err?.message || err}`).catch(() => {});
+  } finally {
+    stickerSetupRunning = false;
+  }
 }
 
 loadStickerPack();
@@ -167,6 +330,7 @@ async function beginGame(api, game) {
   }
   const starter = startGame(game, FAST_TURN_SECONDS);
   game.actionSeq = (game.actionSeq || 1) + 1;
+  await ensureStickerPackLoaded(api);
   const sid = stickerIdFor(starter, false);
   if (sid && game.mode !== 'text') {
     await api.sendSticker(game.chatId, sid).catch(() => {});
@@ -369,9 +533,18 @@ export async function handleUnoMessage(ctx) {
   const lang = game?.lang || 'en';
   const t = TEXT[lang];
 
+  if (cmd === '/setup_uno_stickers') {
+    if (String(user.id) !== OWNER_ID) {
+      await ctx.api.sendMessage(chatId, '⛔ هذا الأمر لمالك البوت فقط.');
+      return true;
+    }
+    runStickerPackUpload(ctx.api, user.id, chatId).catch(() => {});
+    return true;
+  }
+
   if (cmd === '/stickers') {
-    const pack = loadStickerPack();
-    const link = pack.link || 'Run: npm run setup-stickers';
+    const pack = await ensureStickerPackLoaded(ctx.api);
+    const link = pack.link || 'أرسل /setup_uno_stickers لرفع حزمة Nawaf Uno تلقائيًا';
     await ctx.api.sendMessage(chatId, `🎨 ${link}`);
     return true;
   }
@@ -560,7 +733,7 @@ export async function handleUnoInlineQuery(ctx) {
   const player = game.players.find((p) => p.id === userId);
   if (!player) return false;
 
-  const pack = loadStickerPack();
+  const pack = await ensureStickerPackLoaded(ctx.api);
   const isMyTurn = game.players[game.currentIndex]?.id === userId;
   const results = [];
   const seq = game.actionSeq || 1;

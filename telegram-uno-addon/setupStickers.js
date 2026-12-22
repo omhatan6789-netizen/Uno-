@@ -75,19 +75,37 @@ async function callApi(method, formOrJson, isForm = false) {
 async function main() {
   const me = await callApi('getMe', {});
   const packName = buildPackName(CUSTOM_SHORT, me.username);
-  const packTitle = CUSTOM_TITLE || 'UNO Stickers';
+  const packTitle = CUSTOM_TITLE || 'Nawaf Uno';
   const outMap = {};
 
-  console.log(`Uploading ${UNO_STICKER_PACK.length} PNG images from ./images/ to "${packTitle}" (${packName})...`);
+  let existingCount = 0;
+  try {
+    const existing = await callApi('getStickerSet', { name: packName });
+    existingCount = existing?.stickers?.length || 0;
+    if (existingCount >= UNO_STICKER_PACK.length) {
+      UNO_STICKER_PACK.forEach((spec, idx) => {
+        if (existing.stickers[idx]?.file_id) outMap[spec.id] = existing.stickers[idx].file_id;
+      });
+      fs.writeFileSync(
+        path.join(__dirname, 'stickerIds.json'),
+        JSON.stringify({ packName, link: `https://t.me/addstickers/${packName}`, ids: outMap }, null, 2)
+      );
+      console.log(`Pack already complete (${existingCount}). Saved stickerIds.json -> https://t.me/addstickers/${packName}`);
+      return;
+    }
+    console.log(`Resuming ${packName} from sticker ${existingCount + 1}/${UNO_STICKER_PACK.length}...`);
+  } catch {
+    console.log(`Uploading ${UNO_STICKER_PACK.length} PNG images from ./images/ to "${packTitle}" (${packName})...`);
+  }
 
-  for (let i = 0; i < UNO_STICKER_PACK.length; i++) {
+  for (let i = existingCount; i < UNO_STICKER_PACK.length; i++) {
     const spec = UNO_STICKER_PACK[i];
     const filePath = getUnoStickerFilePath(spec);
     if (!filePath) throw new Error(`Missing image file for ${spec.id}`);
     const png = fs.readFileSync(filePath);
     const blob = new Blob([png], { type: 'image/png' });
 
-    if (i === 0) {
+    if (i === 0 && existingCount === 0) {
       const formCreate = new FormData();
       formCreate.append('user_id', String(OWNER_ID));
       formCreate.append('name', packName);

@@ -9,12 +9,13 @@
 ## الدمج داخل بوتك نفسه (`nawaf-games` — بدون بوت ثاني)
 
 1. فك ضغط `telegram-uno-addon.zip` وضع مجلد `telegram-uno-addon/` في جذر مشروعك `nawaf-games`.
-2. لرفع حزمة الملصقات **`Nawaf Uno`** (114 صورة) بحسابك `8453977662` مرة واحدة باستخدام نفس `BOT_TOKEN` الموجود في `.env` أو Render:
-   ```bash
-   cd telegram-uno-addon
-   npm run setup-stickers
-   ```
-   سيُحفظ `stickerIds.json` داخل `telegram-uno-addon/` (ارفعه مع المشروع إذا كنت تستخدم Render).
+2. لرفع حزمة الملصقات **`Nawaf Uno`** (114 صورة) بحسابك `8453977662` **مرة واحدة**:
+   - **الأسهل (خصوصًا على Render):** بعد دمج `unoPlugin.js` وتشغيل البوت، أرسل الأمر **`/setup_uno_stickers`** لبوتك في الخاص من حسابك (`8453977662`) — سيرفع البوت كل الـ 114 ملصق تلقائيًا ويحمّلها مباشرة بدون الحاجة لأي تيرمينال أو `stickerIds.json` يدوي!
+   - أو من التيرمينال:
+     ```bash
+     cd telegram-uno-addon
+     npm run setup-stickers
+     ```
 3. أضف هذه الأسطر فقط داخل **`src/bot.js`** في مشروع `nawaf-games`:
 
 ```js
@@ -49,14 +50,6 @@ if (await handleUnoMessage(ctx)) return;
 
 > فعّل **`/setinline`** و **`/setinlinefeedback`** (100%) من `@BotFather` لبوتك نفسه حتى تعمل الأوراق والملصقات مباشرة داخل القروب.
 
-## التشغيل المستقل (اختياري)
-
-```bash
-# يقرأ BOT_TOKEN تلقائيًا من متغيرات البيئة أو .env أو ../.env
-npm run setup-stickers
-npm start
-```
-
 ## الأوامر المتاحة
 
 | الأمر | الوصف |
@@ -71,6 +64,7 @@ npm start
 | `/leave` | مغادرة اللعبة |
 | `/kill` | إنهاء اللعبة الحالية |
 | `/stickers` | إرسال رابط حزمة الملصقات |
+| `/setup_uno_stickers` | رفع وتحميل جميع الـ 114 ملصق لحزمة `Nawaf Uno` (لمالك البوت فقط) |
 | `/notify_me` | تنبيهك عند بدء لعبة جديدة |
 
 ## قواعد اللعب

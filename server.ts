@@ -47,7 +47,6 @@ async function startServer() {
 
       const files = [
         'unoPlugin.js',
-        'bot.js',
         'unoEngine.js',
         'stickers.js',
         'setupStickers.js',

@@ -4,9 +4,8 @@
 
 ## محتويات المشروع
 
-- **`telegram-uno-addon/`** — إضافة البوت الكاملة:
-  - `unoPlugin.js` — وحدة جاهزة للدمج المباشر داخل بوت `grammY` (`nawaf-games`) بدون تشغيل بوت ثاني.
-  - `bot.js` — بوت مستقل اختياري.
+- **`telegram-uno-addon/`** — إضافة البوت الكاملة (محدّثة):
+  - `unoPlugin.js` — وحدة جاهزة للدمج المباشر داخل بوت `grammY` (`nawaf-games`) مع أمر `/setup_uno_stickers` والجلب التلقائي للملصقات.
   - `unoEngine.js` — محرك قواعد الأونو والأوضاع الأربعة (`Classic`, `Sanic`, `Wild`, `Text`).
   - `stickers.js` — تعريف الـ 114 ملصق وقراءة ملفات PNG.
   - `setupStickers.js` — رفع جميع الملصقات إلى حزمة **`Nawaf Uno`** (المالك `8453977662`، يقرأ `BOT_TOKEN` من متغيرات البيئة أو `.env` أو `../.env`).
@@ -15,6 +14,8 @@
 - **`server.ts`** — خادم خفيف لخدمة المعاينة وتحميل `telegram-uno-addon.zip`.
 
 ## رفع حزمة الملصقات (`Nawaf Uno`)
+
+بعد تشغيل البوت، أرسل **`/setup_uno_stickers`** في الخاص من حساب المالك (`8453977662`) لرفع وتحميل جميع الـ 114 ملصق تلقائيًا (مناسب لـ Render بدون shell)، أو عبر التيرمينال:
 
 ```bash
 cd telegram-uno-addon
